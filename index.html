@@ -110,7 +110,7 @@
       <a href="#times" data-p="times"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>시작 · 완료 시각</a>
       <div class="navh">운영</div>
       <a href="#log" data-p="log"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg>실행 기록</a>
-      <a href="#colab" data-p="colab"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Colab 런타임</a>
+      <a href="#colab" data-p="colab"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>GPU 서버</a>
     </nav>
     <div class="rt" id="rt"></div>
     <div class="sidefoot">
@@ -136,7 +136,7 @@
       <div class="panel"><h2>진행 상황</h2><div class="cap" id="pg-cap"></div><div id="pg"></div></div>
       <div class="grid">
         <div class="panel next c7"><div class="tag">다음</div><h3 id="nx-h"></h3><p id="nx-p"></p></div>
-        <div class="panel c5"><h2>결과 업로드 기록</h2><div class="cap">Colab이 비공개 저장소에 결과를 올린 시각</div><table id="pushes"></table></div>
+        <div class="panel c5"><h2>결과 업로드 기록</h2><div class="cap">실험 서버가 비공개 저장소에 결과를 올린 시각</div><table id="pushes"></table></div>
       </div>
     </section>
 
@@ -167,7 +167,7 @@
     </section>
 
     <div class="note">진행 상황만 공개합니다. 정답 수, 판정, 방법 이름 같은 실험 결과는 프리프린트 공개 전까지 비공개입니다.
-      Colab이 비공개 저장소에 결과를 올리면 GitHub Actions가 이 페이지를 다시 만듭니다 (연구자의 컴퓨터가 꺼져 있어도 갱신됩니다). 남은 시간과 빗금 막대는 추정입니다. <span class="err" id="err"></span></div>
+      실험 서버(RunPod GPU 포드)가 비공개 저장소에 결과를 올리면 GitHub Actions가 이 페이지를 다시 만듭니다 (연구자의 컴퓨터가 꺼져 있어도 갱신됩니다). 남은 시간과 빗금 막대는 추정입니다. <span class="err" id="err"></span></div>
   </main>
 </div>
 
@@ -177,7 +177,7 @@ const PAGES = {
   progress: ["진행 상황", "변형별 진행률과 묶음 시간"],
   times: ["시작 · 완료 시각", "변형마다 언제 시작해 언제 끝났는가"],
   log: ["실행 기록", "시작·완료·업로드 이벤트를 시간순으로"],
-  colab: ["Colab 런타임", "GPU · CPU · RAM · 컴퓨팅 단위 (heartbeat)"],
+  colab: ["GPU 서버", "RunPod 포드의 GPU · CPU · RAM · 디스크 (heartbeat)"],
 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -252,14 +252,14 @@ function render() {
 
   const rt = c.rt;
   $("#rt").innerHTML = rt
-    ? `<div class="hd"><span class="dot ${c.rtFresh ? "live" : ""}"></span>Colab 런타임 · ${c.rtFresh ? "연결됨" : "연결 끊김"}</div><div class="gpu">${esc(rt.gpu || "GPU 정보 없음")}</div>` +
+    ? `<div class="hd"><span class="dot ${c.rtFresh ? "live" : ""}"></span>${rt.platform === "runpod" ? "RunPod 포드" : rt.platform === "local" ? "GPU 서버" : "Colab 런타임 (이전 기록)"} · ${c.rtFresh ? "연결됨" : "연결 끊김"}</div><div class="gpu">${esc(rt.gpu || "GPU 정보 없음")}</div>` +
       (c.rtFresh ? `<div class="clock">${dur(now - (rt.boot || rt.started))}</div><div class="muted">세션 시간</div>`
                  : `<div class="clock" style="opacity:.55">${dur(rt.t - (rt.boot || rt.started))}</div><div class="muted">세션 시간 (끝난 세션, ${hm(rt.t)} 마지막 측정)</div>`) +
       meter("GPU", rt.util, 100, "%") + meter("GPU 메모리", rt.mem_used / 1024, rt.mem_total / 1024, " GB") +
       meter("RAM", rt.ram_used, rt.ram_total, " GB") + meter("CPU", rt.cpu, 100, "%") +
       (rt.cu ? `<div class="row"><span>컴퓨팅 단위</span><span>${cuText(rt.cu, c.rtFresh ? now : rt.t)}</span></div>` : "") +
       `<div class="muted" style="margin-top:6px">${c.rtFresh ? "측정 " + ago(now - rt.t) : "아래 값은 끊기기 전 마지막 측정값"}</div>`
-    : `<div class="hd"><span class="dot"></span>Colab 런타임</div><div class="gpu">기록 없음</div><div class="muted">다음 Colab 세션부터 GPU와 세션 시간이 표시됩니다.</div>`;
+    : `<div class="hd"><span class="dot"></span>GPU 서버</div><div class="gpu">기록 없음</div><div class="muted">다음 RunPod 실행부터 GPU와 실행 시간이 표시됩니다.</div>`;
 
   // overview
   $("#k-done").innerHTML = `${S.done}<small>/${S.total}</small>`;
@@ -280,7 +280,7 @@ function render() {
   $("#pg").innerHTML = head + seg + `<div style="margin-top:10px">${progressRows(c, now)}</div>`;
   const nextV = S.variants.find(v => v.state === "wait");
   $("#nx-h").textContent = !c.cur ? "V2 시험 완료" : c.stalled ? `${c.cur.label}에서 실행이 멈춘 것으로 보입니다` : `${c.cur.label} 완료 대기`;
-  $("#nx-p").textContent = c.cur && c.stalled ? `마지막 결과 ${md(S.last_batch)} 이후 새 결과가 없습니다. Colab 런타임이 끊겼다면 다시 연결해 같은 셀을 실행하면 끝난 변형은 건너뛰고 이어서 돌아갑니다.` : c.cur ? `예상 완료 ${hm(now + c.curLeft * (S.batch_s || 0))}. ${nextV ? `이어서 ${nextV.label}이 시작됩니다.` : "마지막 변형입니다."} 모든 변형이 끝나면 미리 등록한 기준으로 판정합니다 (결과는 비공개).` : "판정과 기록은 비공개 저장소에서 진행합니다.";
+  $("#nx-p").textContent = c.cur && c.stalled ? `마지막 결과 ${md(S.last_batch)} 이후 새 결과가 없습니다. RunPod 포드가 멈췄다면 다시 시작해 RUNPOD_V2 노트북의 4번 셀을 실행하면 끝난 변형은 건너뛰고 이어서 돌아갑니다.` : c.cur ? `예상 완료 ${hm(now + c.curLeft * (S.batch_s || 0))}. ${nextV ? `이어서 ${nextV.label}이 시작됩니다.` : "마지막 변형입니다."} 모든 변형이 끝나면 미리 등록한 기준으로 판정합니다 (결과는 비공개).` : "판정과 기록은 비공개 저장소에서 진행합니다.";
   $("#pushes").innerHTML = `<tr><th>시각</th><th class="r">경과</th></tr>` + S.pushes.slice(0, 6).map(t => `<tr><td>${md(t)}</td><td class="r">${ago(now - t)}</td></tr>`).join("");
 
   // progress page
@@ -300,7 +300,7 @@ function render() {
   const ev = [];
   S.variants.forEach(v => { if (v.start) ev.push([v.start, "start", `${v.label} 시작 (추정)`]);
     if (v.end) ev.push([v.end, "done", `${v.label} 완료 · ${v.n}/${c.N} 샘플 · 소요 ${dur(v.dur)}`]); });
-  S.pushes.forEach(t => ev.push([t, "push", "결과 업로드 (Colab → 비공개 저장소)"]));
+  S.pushes.forEach(t => ev.push([t, "push", "결과 업로드 (실험 서버 → 비공개 저장소)"]));
   ev.push([GEN, "info", "공개 페이지 갱신 (GitHub Actions)"]);
   ev.sort((a, b) => a[0] - b[0]);
   const tail = c.cur && c.stalled ? [[now, "now", `${c.cur.label}: 마지막 결과 이후 ${dur(now - S.last_batch)} 동안 새 결과 없음 (실행 멈춤으로 보임)`]] : c.cur ? [[now, "now", `${c.cur.label} 진행 중 · ${dur(now - (c.cur.start || now))} 경과 · 추정 ${Math.round(100 * c.b / c.cur.per)}% · 남은 시간 ${dur(c.eta)} (추정)`]] : [];
@@ -316,12 +316,13 @@ function render() {
        ["RAM", gb(rt.ram_used), rt.ram_total ? `/ ${rt.ram_total.toFixed(0)} GB` : ""],
        ["CPU", pc(rt.cpu), rt.ncpu ? `${rt.ncpu}코어 · 부하 ${rt.load1 != null ? rt.load1.toFixed(1) : "-"}` : ""],
        ["디스크", gb(rt.disk_used), rt.disk_total ? `/ ${rt.disk_total.toFixed(0)} GB` : ""],
-       ["세션 시간", dur((c.rtFresh ? now : rt.t) - (rt.boot || rt.started)), `시작 ${md(rt.boot || rt.started)}${c.rtFresh ? "" : " · 끝난 세션"}`],
+       [rt.platform === "colab" ? "세션 시간" : "실행 시간", dur((c.rtFresh ? now : rt.t) - (rt.boot || rt.started)), `시작 ${md(rt.boot || rt.started)}${c.rtFresh ? "" : " · 끝남"}`],
+       !rt.cu ? ["플랫폼", rt.platform === "runpod" || !rt.platform ? "RunPod" : esc(rt.platform), "시간 단위 과금 (비용은 비공개)"] :
        [rt.cu && rt.cu.rate ? "컴퓨팅 단위 (추정)" : "컴퓨팅 단위 (입력값)", rt.cu ? Math.max(0, cuLeft(rt.cu, c.rtFresh ? now : rt.t)).toFixed(0) : "-",
         rt.cu ? (rt.cu.rate ? `시간당 ${rt.cu.rate} · ${c.rtFresh ? `약 ${Math.max(0, cuLeft(rt.cu, now) / rt.cu.rate).toFixed(1)}시간 남음` : "세션 끝 시점"}`
                             : `${md(rt.cu.at)}에 입력한 값 · 실제 잔액은 Colab 화면`) : "설정 셀에 잔액 입력"]]
        .map(([k, v, n]) => `<div class="rtile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join("")
-    : `<div class="rtile" style="grid-column:span 4"><div class="k">Colab heartbeat</div><div class="v">기록 없음</div><div class="n">V2ICMLLAB 노트북의 3-b 셀이 heartbeat를 켜면 표시됩니다 (5분 간격으로 이 페이지에 반영).</div></div>`;
+    : `<div class="rtile" style="grid-column:span 4"><div class="k">GPU 서버 자원 모니터</div><div class="v">기록 없음</div><div class="n">RUNPOD_V2 노트북의 3-b 셀이 자원 모니터를 켜면 표시됩니다 (5분 간격으로 이 페이지에 반영).</div></div>`;
   const h = (rt && rt.history) || [];
   $("#gpu-cap").textContent = h.length ? `${md(h[0][0])} ~ ${md(h[h.length - 1][0])}, 30초 간격 측정 (이 페이지는 약 5분마다 갱신)` : "기록 없음";
   $("#ch-gpu").innerHTML = spark(h, 1, 100, "%", 1);
