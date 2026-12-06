@@ -219,10 +219,10 @@ function progressRows(c, now) {
       w = 100 * c.b / v.per; if (c.est) cls = "est";
       meta = c.stalled ? `중단된 것으로 보임 · 마지막 결과 ${ago(now - S.last_batch)}` : !c.est ? `묶음 ${c.lv.batch}/${c.lv.batches} · 토큰 ${c.lv.step}/${c.lv.cap}` : `${dur(now - (v.start || S.last_batch))} 경과 · 추정 ${Math.round(w)}%`;
     } else meta = v.state === "done" ? `${hm(v.start)} ~ ${hm(v.end)} · ${dur(v.dur)}` : "대기";
-    const tag = { done: "완료", running: "진행 중", wait: "대기" }[v.state];
+    const tag = run && c.stalled ? "멈춤" : { done: "완료", running: "진행 중", wait: "대기" }[v.state];
     return `<div class="pgrow"><div class="nm">${run ? "▶ " : ""}${esc(v.label)}<small>${v.n}/${c.N} 샘플 · 묶음 ${v.batches}/${v.per}</small></div>` +
       `<div class="pbar${run ? " run" : ""}"><i class="${cls}" style="width:${Math.min(w, 100)}%"></i></div>` +
-      `<div class="meta">${meta} &nbsp;<span class="badge b-${v.state}">${tag}</span></div></div>`;
+      `<div class="meta">${meta} &nbsp;<span class="badge b-${run && c.stalled ? "wait" : v.state}">${tag}</span></div></div>`;
   }).join("");
 }
 
@@ -281,7 +281,7 @@ function render() {
 
   // times page
   $("#times").innerHTML = `<tr><th>변형</th><th>상태</th><th class="r">시작 (추정)</th><th class="r">첫 묶음</th><th class="r">완료</th><th class="r">소요</th></tr>` +
-    S.variants.map(v => `<tr><td><b>${esc(v.label)}</b></td><td><span class="badge b-${v.state}">${{ done: "완료", running: "진행 중", wait: "대기" }[v.state]}</span></td>` +
+    S.variants.map(v => `<tr><td><b>${esc(v.label)}</b></td><td><span class="badge b-${v.state === "running" && c.stalled ? "wait" : v.state}">${v.state === "running" && c.stalled ? "멈춤" : { done: "완료", running: "진행 중", wait: "대기" }[v.state]}</span></td>` +
       `<td class="r">${md(v.start)}</td><td class="r">${hm(v.first)}</td>` +
       `<td class="r">${v.end ? md(v.end) : v.state === "running" ? (c.stalled ? "멈춤" : `~${hm(now + c.curLeft * (S.batch_s || 0))} 예상`) : "-"}</td>` +
       `<td class="r">${v.dur ? dur(v.dur) : v.state === "running" && v.start ? dur(now - v.start) + " 경과" : "-"}</td></tr>`).join("");
