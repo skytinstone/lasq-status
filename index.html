@@ -110,6 +110,7 @@
       <a href="#times" data-p="times"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>시작 · 완료 시각</a>
       <div class="navh">운영</div>
       <a href="#log" data-p="log"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg>실행 기록</a>
+      <a href="#cost" data-p="cost"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2.1 0 2.9 6 1.5 6 4.3 0 1.2-1.3 2.1-3 2.1-1.4 0-2.6-.6-3-1.6M12 6v2M12 16v2"/></svg>비용 (USD)<span class="bd" id="bd-cost"></span></a>
       <a href="#colab" data-p="colab"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Colab 런타임</a>
     </nav>
     <div class="rt" id="rt"></div>
@@ -156,6 +157,14 @@
       </div>
     </section>
 
+    <section class="page" id="p-cost">
+      <div class="rtiles" id="co-tiles"></div>
+      <div class="grid">
+        <div class="panel c5"><h2>구성</h2><div class="cap">이 프로젝트에 들어간 비용</div><div id="co-split"></div></div>
+        <div class="panel c7"><h2>구매 내역</h2><div class="cap">Google Payments 영수증 기준 (주문번호·결제 수단 제외)</div><table id="co-items"></table></div>
+      </div>
+    </section>
+
     <section class="page" id="p-colab">
       <div class="rtiles" id="rtiles"></div>
       <div class="grid"><div class="panel c12"><h2>GPU 사용률</h2><div class="cap" id="gpu-cap"></div><div id="gpu-chart"></div></div></div>
@@ -172,6 +181,7 @@ const PAGES = {
   progress: ["진행 상황", "변형별 진행률과 묶음 시간"],
   times: ["시작 · 완료 시각", "변형마다 언제 시작해 언제 끝났는가"],
   log: ["실행 기록", "시작·완료·업로드 이벤트를 시간순으로"],
+  cost: ["비용 (USD)", "Colab 구매 내역과 프로젝트 비용"],
   colab: ["Colab 런타임", "GPU와 세션 시간 (heartbeat)"],
 };
 const $ = s => document.querySelector(s);
@@ -205,8 +215,10 @@ function calc(now) {
   const curLeft = cur ? Math.max(cur.per - b, 0.03 * cur.per) : 0;
   const eta = S.left_batches && S.batch_s ? (curLeft + S.left_batches - (cur ? cur.per - cur.batches : 0)) * S.batch_s : 0;
   const doneEst = S.done + (cur ? (b - cur.batches) * (N / cur.per) : 0);
-  const alive = !cur || (S.last_batch && now - S.last_batch < (cur.per + 1.5) * (S.batch_s || 1800));
-  return { N, cur, b, est, curLeft, eta, doneEst, rt, rtFresh, lv, alive };
+  const stalled = !!cur && !!S.batch_s && !!S.last_batch && est && now - S.last_batch > 1.5 * (cur.per - cur.batches) * S.batch_s + 600;
+  if (stalled) b = cur.batches;
+  const alive = !cur || !stalled;
+  return { N, cur, b, est, curLeft, eta: stalled ? null : eta, doneEst, rt, rtFresh, lv, alive, stalled };
 }
 
 function progressRows(c, now) {
@@ -215,7 +227,7 @@ function progressRows(c, now) {
     let w = 100 * v.n / c.N, cls = v.state === "done" ? "done" : "", meta;
     if (run) {
       w = 100 * c.b / v.per; if (c.est) cls = "est";
-      meta = !c.est ? `묶음 ${c.lv.batch}/${c.lv.batches} · 토큰 ${c.lv.step}/${c.lv.cap}` : `${dur(now - (v.start || S.last_batch))} 경과 · 추정 ${Math.round(w)}%`;
+      meta = c.stalled ? `중단된 것으로 보임 · 마지막 결과 ${ago(now - S.last_batch)}` : !c.est ? `묶음 ${c.lv.batch}/${c.lv.batches} · 토큰 ${c.lv.step}/${c.lv.cap}` : `${dur(now - (v.start || S.last_batch))} 경과 · 추정 ${Math.round(w)}%`;
     } else meta = v.state === "done" ? `${hm(v.start)} ~ ${hm(v.end)} · ${dur(v.dur)}` : "대기";
     const tag = { done: "완료", running: "진행 중", wait: "대기" }[v.state];
     return `<div class="pgrow"><div class="nm">${run ? "▶ " : ""}${esc(v.label)}<small>${v.n}/${c.N} 샘플 · 묶음 ${v.batches}/${v.per}</small></div>` +
@@ -236,7 +248,7 @@ function render() {
   // top pills and sidebar
   const pubAge = now - GEN;
   $("#pills").innerHTML =
-    `<span class="pill"><span class="dot ${!c.cur ? "live" : c.alive ? "live" : "warn"}"></span>실행 <b>${!c.cur ? "완료" : c.alive ? "진행 중" : "응답 지연"}</b></span>` +
+    `<span class="pill"><span class="dot ${!c.cur ? "live" : c.alive ? "live" : "warn"}"></span>실행 <b>${!c.cur ? "완료" : c.alive ? "진행 중" : "멈춤"}</b></span>` +
     S.deadlines.map(([n, d]) => `<span class="pill">${esc(n)} <b>D-${Math.ceil((new Date(d + "T23:59:59") - Date.now()) / 864e5)}</b></span>`).join("");
   $("#pubdot").className = "dot " + (pubAge < 6 * 3600 ? "live" : "warn");
   $("#pubtext").textContent = `페이지 갱신 ${ago(pubAge)}`;
@@ -253,8 +265,8 @@ function render() {
   $("#k-done").innerHTML = `${S.done}<small>/${S.total}</small>`;
   $("#k-done-n").textContent = `샘플 · 완료 변형 ${fin}/${S.variants.length}`;
   $("#k-done-bar").style.width = `${100 * c.doneEst / S.total}%`;
-  $("#k-eta").textContent = S.left_batches ? dur(c.eta) : "완료";
-  $("#k-eta-n").textContent = S.left_batches ? `완료 예상 ${md(now + c.eta)}` : "모든 변형 완료";
+  $("#k-eta").textContent = !S.left_batches ? "완료" : c.stalled ? "멈춤" : dur(c.eta);
+  $("#k-eta-n").textContent = !S.left_batches ? "모든 변형 완료" : c.stalled ? `마지막 결과 ${md(S.last_batch)} 이후 새 결과 없음` : `완료 예상 ${md(now + c.eta)}`;
   $("#k-cur").textContent = c.cur ? c.cur.label : "없음";
   $("#k-cur-n").textContent = c.cur ? `시작 ${hm(c.cur.start)} · ${dur(now - (c.cur.start || now))} 경과` : "대기 중인 변형 없음";
   const lp = S.pushes[0];
@@ -263,25 +275,25 @@ function render() {
 
   $("#pg-cap").textContent = `V2 시험 ${S.variants.length}개 변형 × ${c.N}문제, 변형마다 묶음 ${S.variants[0] ? S.variants[0].per : "-"}개. 묶음 시간 실측 중앙값 ${dur(S.batch_s)}.`;
   const head = `<div class="pghead"><div><div class="muted">V2 전체</div><div class="v">${S.done}<small>/${S.total} 샘플 · ${Math.round(100 * S.done / S.total)}%</small></div></div>` +
-    `<div class="eta">${S.left_batches ? `<div class="muted">예상 남은 시간 (추정)</div><b>${dur(c.eta)}</b><div class="muted">남은 묶음 ${S.left_batches} · 완료 예상 ${md(now + c.eta)}</div>` : `<b>완료</b>`}</div></div>`;
+    `<div class="eta">${S.left_batches && c.stalled ? `<div class="muted">남은 시간</div><b>실행 멈춤</b><div class="muted">마지막 결과 ${md(S.last_batch)} · 예상 시간을 크게 넘겨 추정을 멈췄습니다</div>` : S.left_batches ? `<div class="muted">예상 남은 시간 (추정)</div><b>${dur(c.eta)}</b><div class="muted">남은 묶음 ${S.left_batches} · 완료 예상 ${md(now + c.eta)}</div>` : `<b>완료</b>`}</div></div>`;
   const seg = `<div class="seg">${S.variants.map(v => `<div><div class="pbar big${v.state === "running" ? " run" : ""}"><i class="${v.state === "done" ? "done" : v.state === "running" && c.est ? "est" : ""}" style="width:${v.state === "running" ? 100 * c.b / v.per : 100 * v.n / c.N}%"></i></div></div>`).join("")}</div>`;
   $("#pg").innerHTML = head + seg + `<div style="margin-top:10px">${progressRows(c, now)}</div>`;
   const nextV = S.variants.find(v => v.state === "wait");
-  $("#nx-h").textContent = c.cur ? `${c.cur.label} 완료 대기` : "V2 시험 완료";
-  $("#nx-p").textContent = c.cur ? `예상 완료 ${hm(now + c.curLeft * (S.batch_s || 0))}. ${nextV ? `이어서 ${nextV.label}이 시작됩니다.` : "마지막 변형입니다."} 모든 변형이 끝나면 미리 등록한 기준으로 판정합니다 (결과는 비공개).` : "판정과 기록은 비공개 저장소에서 진행합니다.";
+  $("#nx-h").textContent = !c.cur ? "V2 시험 완료" : c.stalled ? `${c.cur.label}에서 실행이 멈춘 것으로 보입니다` : `${c.cur.label} 완료 대기`;
+  $("#nx-p").textContent = c.cur && c.stalled ? `마지막 결과 ${md(S.last_batch)} 이후 새 결과가 없습니다. Colab 런타임이 끊겼다면 다시 연결해 같은 셀을 실행하면 끝난 변형은 건너뛰고 이어서 돌아갑니다.` : c.cur ? `예상 완료 ${hm(now + c.curLeft * (S.batch_s || 0))}. ${nextV ? `이어서 ${nextV.label}이 시작됩니다.` : "마지막 변형입니다."} 모든 변형이 끝나면 미리 등록한 기준으로 판정합니다 (결과는 비공개).` : "판정과 기록은 비공개 저장소에서 진행합니다.";
   $("#pushes").innerHTML = `<tr><th>시각</th><th class="r">경과</th></tr>` + S.pushes.slice(0, 6).map(t => `<tr><td>${md(t)}</td><td class="r">${ago(now - t)}</td></tr>`).join("");
 
   // progress page
   $("#pg2").innerHTML = progressRows(c, now);
   $("#bt").innerHTML = [["묶음 시간 (중앙값)", dur(S.batch_s), "실측"], ["남은 묶음", S.left_batches, `변형당 ${S.variants[0] ? S.variants[0].per : "-"}개`],
-    ["예상 남은 시간", S.left_batches ? dur(c.eta) : "완료", "추정"], ["완료 예상", S.left_batches ? md(now + c.eta) : "-", "추정"]]
+    ["예상 남은 시간", !S.left_batches ? "완료" : c.stalled ? "멈춤" : dur(c.eta), "추정"], ["완료 예상", S.left_batches && !c.stalled ? md(now + c.eta) : "-", "추정"]]
     .map(([k, v, n]) => `<div class="rtile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join("");
 
   // times page
   $("#times").innerHTML = `<tr><th>변형</th><th>상태</th><th class="r">시작 (추정)</th><th class="r">첫 묶음</th><th class="r">완료</th><th class="r">소요</th></tr>` +
     S.variants.map(v => `<tr><td><b>${esc(v.label)}</b></td><td><span class="badge b-${v.state}">${{ done: "완료", running: "진행 중", wait: "대기" }[v.state]}</span></td>` +
       `<td class="r">${md(v.start)}</td><td class="r">${hm(v.first)}</td>` +
-      `<td class="r">${v.end ? md(v.end) : v.state === "running" ? `~${hm(now + c.curLeft * (S.batch_s || 0))} 예상` : "-"}</td>` +
+      `<td class="r">${v.end ? md(v.end) : v.state === "running" ? (c.stalled ? "멈춤" : `~${hm(now + c.curLeft * (S.batch_s || 0))} 예상`) : "-"}</td>` +
       `<td class="r">${v.dur ? dur(v.dur) : v.state === "running" && v.start ? dur(now - v.start) + " 경과" : "-"}</td></tr>`).join("");
 
   // log page: events in time order
@@ -291,9 +303,25 @@ function render() {
   S.pushes.forEach(t => ev.push([t, "push", "결과 업로드 (Colab → 비공개 저장소)"]));
   ev.push([GEN, "info", "공개 페이지 갱신 (GitHub Actions)"]);
   ev.sort((a, b) => a[0] - b[0]);
-  const tail = c.cur ? [[now, "now", `${c.cur.label} 진행 중 · ${dur(now - (c.cur.start || now))} 경과 · 추정 ${Math.round(100 * c.b / c.cur.per)}% · 남은 시간 ${dur(c.eta)} (추정)`]] : [];
+  const tail = c.cur && c.stalled ? [[now, "now", `${c.cur.label}: 마지막 결과 이후 ${dur(now - S.last_batch)} 동안 새 결과 없음 (실행 멈춤으로 보임)`]] : c.cur ? [[now, "now", `${c.cur.label} 진행 중 · ${dur(now - (c.cur.start || now))} 경과 · 추정 ${Math.round(100 * c.b / c.cur.per)}% · 남은 시간 ${dur(c.eta)} (추정)`]] : [];
   $("#term").innerHTML = ev.concat(tail).map(([t, k, s]) => `<span class="ts">${hms(t)}  </span><span class="k-${k}">${esc(s)}</span>`).join("\n");
   $("#log-age").textContent = `최근 이벤트 ${ev.length ? ago(now - ev[ev.length - 1][0]) : "-"}`;
+
+  // cost page
+  const co = S.costs, usd = v => "$" + Number(v).toFixed(2);
+  $("#bd-cost").textContent = co ? "$" + Math.round(co.project_usd) : "";
+  if (co) {
+    const days = Math.max(1, Math.ceil((now - Date.parse(co.project_start + "T00:00:00") / 1000) / 86400));
+    $("#co-tiles").innerHTML = [["프로젝트 비용", usd(co.project_usd), `${co.project_start} 이후 · 구독 포함`], ["컴퓨팅 단위 구매", usd(co.project_packs_usd), "프로젝트 기간 단위 팩"],
+      ["Pro+ 구독", usd(co.project_sub_usd), "11-13~12-13 결제 월 (취소됨)"], ["하루 평균", usd(co.project_usd / days), `${days}일 · 확보 단위 ${co.project_units.toLocaleString()}`]]
+      .map(([k, v, n]) => `<div class="rtile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join("");
+    $("#co-split").innerHTML = [["컴퓨팅 단위 팩", co.project_packs_usd, "var(--accent)"], ["Pro+ 구독", co.project_sub_usd, "#84b9f3"]].map(([n, v, col]) =>
+      `<div class="pgrow" style="grid-template-columns:110px 1fr 110px"><div class="nm">${n}</div><div class="pbar"><i style="width:${100 * v / co.project_usd}%;background:${col}"></i></div><div class="meta">${usd(v)} · ${Math.round(100 * v / co.project_usd)}%</div></div>`).join("") +
+      `<div class="muted" style="margin-top:10px">${esc(co.notes)} 단위 팩 가격은 단위당 $${co.usd_per_unit}.</div>`;
+    $("#co-items").innerHTML = `<tr><th>결제일</th><th>항목</th><th class="r">USD</th><th></th></tr>` +
+      [...co.items].reverse().map(x => `<tr><td>${new Date(x.t).toLocaleDateString("ko-KR")}</td><td>${esc(x.item)}</td><td class="r">${usd(x.usd)}</td><td>${x.project ? `<span class="badge b-running">프로젝트</span>` : `<span class="muted">이전</span>`}</td></tr>`).join("") +
+      `<tr><td colspan="2"><b>프로젝트 합계</b></td><td class="r"><b>${usd(co.project_usd)}</b></td><td></td></tr><tr><td colspan="2" class="muted">전체 (10월 이후 Colab)</td><td class="r">${usd(co.total_usd)}</td><td></td></tr>`;
+  } else $("#co-tiles").innerHTML = `<div class="empty">비용 기록 없음</div>`;
 
   // colab page
   $("#rtiles").innerHTML = rt
