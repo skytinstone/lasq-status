@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>LASQ 실행 현황</title>
+<style>
+  :root { --bg:#0b1017; --panel:#111823; --line:#1f2a38; --ink:#e6edf5; --mute:#8a98aa; --dim:#5b6878;
+          --blue:#3b82f6; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 "Pretendard","Segoe UI","Apple SD Gothic Neo",system-ui,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:28px 18px 40px; }
+  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .logo { width:34px; height:34px; border-radius:9px; background:var(--blue); display:grid; place-items:center; font-weight:800; }
+  h1 { font-size:18px; margin:0; } .sub { color:var(--mute); font-size:12px; }
+  .pills { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .pill { border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:12px; color:var(--mute); }
+  .pill b { color:var(--ink); margin-left:4px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--dim); margin-right:6px; vertical-align:1px; }
+  .dot.ok { background:var(--green); box-shadow:0 0 0 3px #22c55e33; } .dot.warn { background:var(--amber); } .dot.bad { background:var(--red); }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .k { color:var(--mute); font-size:12px; } .v { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .v small { font-size:13px; color:var(--mute); font-weight:500; margin-left:3px; } .s { color:var(--dim); font-size:12px; margin-top:2px; }
+  h2 { font-size:15px; margin:0 0 2px; } .cap { color:var(--mute); font-size:12px; margin-bottom:14px; }
+  .bar { height:10px; background:#1a2331; border-radius:6px; overflow:hidden; position:relative; }
+  .bar.big { height:14px; }
+  .bar i { display:block; height:100%; background:var(--blue); border-radius:6px; transition:width .6s; }
+  .bar i.done { background:var(--green); }
+  .bar i.est { background:repeating-linear-gradient(135deg,var(--blue) 0 8px,#2563eb88 8px 14px); }
+  .row { display:grid; grid-template-columns:110px 1fr 230px; gap:14px; align-items:center; padding:11px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .nm { font-weight:600; } .nm small { display:block; color:var(--mute); font-weight:400; font-size:11px; }
+  .meta { text-align:right; color:var(--mute); font-size:12px; font-variant-numeric:tabular-nums; }
+  .tag { font-size:11px; border-radius:6px; padding:1px 7px; margin-left:6px; }
+  .t-done { background:#22c55e22; color:#86efac; } .t-running { background:#3b82f633; color:#93c5fd; } .t-wait { background:#5b687822; color:var(--mute); }
+  .two { display:grid; grid-template-columns:1.2fr 1fr; gap:12px; margin-top:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  td, th { padding:7px 4px; border-top:1px solid var(--line); text-align:left; } th { color:var(--mute); font-weight:500; border-top:0; }
+  .r { text-align:right; }
+  svg { display:block; width:100%; }
+  .note { color:var(--dim); font-size:11px; margin-top:18px; line-height:1.6; }
+  #err { color:var(--red); font-size:12px; }
+  @media (max-width:760px) { .grid { grid-template-columns:repeat(2,1fr); } .two { grid-template-columns:1fr; }
+    .row { grid-template-columns:80px 1fr; } .meta { grid-column:1 / -1; text-align:left; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">L</div>
+    <div><h1>LASQ 실행 현황</h1><div class="sub">진행 상황만 공개합니다. 실험 결과 수치는 프리프린트 공개 전까지 비공개입니다.</div></div>
+    <div class="pills" id="pills"></div>
+  </header>
+
+  <div class="grid">
+    <div class="panel"><div class="k">V2 진행</div><div class="v" id="k-done">-</div><div class="s" id="k-done-s"></div></div>
+    <div class="panel"><div class="k">예상 남은 시간 (추정)</div><div class="v" id="k-eta">-</div><div class="s" id="k-eta-s"></div></div>
+    <div class="panel"><div class="k">현재 시각</div><div class="v" id="k-now">-</div><div class="s" id="k-now-s"></div></div>
+    <div class="panel"><div class="k">Colab GPU</div><div class="v" id="k-gpu" style="font-size:18px;margin-top:9px">-</div><div class="s" id="k-gpu-s"></div></div>
+  </div>
+
+  <section class="panel">
+    <h2>진행 상황</h2>
+    <div class="cap" id="cap"></div>
+    <div class="bar big"><i id="all"></i></div>
+    <div style="margin-top:8px" id="rows"></div>
+  </section>
+
+  <div class="two">
+    <section class="panel">
+      <h2>변형별 시작 · 완료 시각</h2>
+      <div class="cap">시작은 직전 변형의 완료 시각(첫 변형은 첫 묶음 − 묶음 시간)으로 추정합니다.</div>
+      <table id="times"></table>
+    </section>
+    <section class="panel">
+      <h2>Colab 런타임</h2>
+      <div class="cap" id="rt-cap">다음 Colab 세션부터 표시됩니다.</div>
+      <div id="rt"></div>
+      <h2 style="margin-top:16px">결과 업로드 기록</h2>
+      <div class="cap">Colab이 비공개 저장소에 결과를 올린 시각 (최근 순)</div>
+      <table id="pushes"></table>
+    </section>
+  </div>
+
+  <div class="note">
+    이 페이지는 연구자의 컴퓨터가 비공개 저장소의 실행 기록에서 진행 상황만 골라 몇 분마다 올립니다. GitHub Pages 캐시 때문에 최대 10분 정도 늦게 보일 수 있습니다.
+    남은 시간과 진행 중 막대(빗금)는 실측 묶음 시간으로 계산한 추정입니다. <span id="err"></span>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let S = null, GEN = 0;
+const pad = n => String(n).padStart(2, "0");
+const dur = s => { if (s == null || !isFinite(s)) return "-"; s = Math.max(0, Math.round(s)); return `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; };
+const hm = t => t ? new Date(t * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "-";
+const md = t => t ? new Date(t * 1000).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) : "-";
+const ago = s => s < 90 ? "방금" : s < 3600 ? `${Math.round(s / 60)}분 전` : s < 86400 ? `${(s / 3600).toFixed(1)}시간 전` : `${Math.round(s / 86400)}일 전`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function load() {
+  try {
+    const r = await fetch("status.json?t=" + Date.now(), { cache: "no-store" });
+    const j = await r.json(); S = j.data; GEN = j.generated; $("#err").textContent = ""; render();
+  } catch (e) { $("#err").textContent = "불러오기 실패: " + e.message; }
+}
+
+function liveFrac(now, cur) {                // batches of the running variant done so far (fractional)
+  const rt = S.runtime, lv = rt && rt.live, fresh = rt && now - rt.t < 600;
+  if (lv && fresh && lv.cap && lv.batches) return { b: (lv.batch - 1) + lv.step / lv.cap, est: false };   // real token progress from the VM
+  if (S.batch_s && S.last_batch)              // results reach GitHub per variant: estimate from the elapsed time
+    return { b: Math.min(cur.batches + (now - S.last_batch) / S.batch_s, cur.per * 0.97), est: true };
+  return { b: cur.batches, est: true };
+}
+
+function render() {
+  if (!S) return;
+  const now = Date.now() / 1000, N = S.variants[0] ? S.variants[0].N : 32;
+  const cur = S.variants.find(v => v.state === "running");
+  const lf = cur ? liveFrac(now, cur) : { b: 0, est: false };
+  const curLeft = cur ? Math.max(cur.per - lf.b, 0.03 * cur.per) : 0;            // batches left in the running variant
+  const eta = S.left_batches && S.batch_s ? (curLeft + S.left_batches - (cur ? cur.per - cur.batches : 0)) * S.batch_s : 0;
+  const doneEst = S.done + (cur ? (lf.b - cur.batches) * (N / cur.per) : 0);
+
+  $("#k-done").innerHTML = `${S.done}<small>/${S.total} 샘플</small>`;
+  $("#k-done-s").textContent = `${Math.round(100 * S.done / S.total)}% · 완료 변형 ${S.variants.filter(v => v.state === "done").length}/${S.variants.length}`;
+  $("#k-eta").textContent = S.left_batches ? dur(eta) : "완료";
+  $("#k-eta-s").textContent = S.left_batches ? `완료 예상 ${md(now + eta)} · 남은 묶음 ${S.left_batches}` : "모든 변형 완료";
+  $("#k-now").textContent = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+  $("#k-now-s").textContent = `데이터 갱신 ${ago(now - GEN)} · 결과 ${ago(now - S.last_result)}`;
+
+  const rt = S.runtime, rtFresh = rt && now - rt.t < 600;
+  $("#k-gpu").textContent = rt && rt.gpu ? rt.gpu.replace("NVIDIA ", "") : "기록 없음";
+  $("#k-gpu-s").textContent = rt ? (rtFresh ? `연결됨 · 세션 ${dur(now - (rt.boot || rt.started))}` : `마지막 기록 ${ago(now - rt.t)}`) : "heartbeat 대기";
+
+  const ok = now - GEN < 2400, alive = cur && S.last_batch && now - S.last_batch < (cur.per + 1.5) * (S.batch_s || 1800);
+  $("#pills").innerHTML =
+    `<span class="pill"><span class="dot ${!cur ? "ok" : alive ? "ok" : "warn"}"></span>실행 <b>${!cur ? "완료" : alive ? "진행 중" : "응답 지연"}</b></span>` +
+    S.deadlines.map(([n, d]) => { const days = Math.ceil((new Date(d + "T23:59:59") - Date.now()) / 864e5); return `<span class="pill">${esc(n)}<b>D-${days}</b></span>`; }).join("") +
+    `<span class="pill"><span class="dot ${ok ? "ok" : "bad"}"></span>게시 <b>${ok ? "정상" : "멈춤"}</b></span>`;
+
+  $("#cap").textContent = `V2 시험 ${S.variants.length}개 변형 × ${N}문제, 변형마다 묶음 ${S.variants[0] ? S.variants[0].per : "-"}개. 묶음 하나에 실측 중앙값 ${dur(S.batch_s)} 걸립니다.`;
+  $("#all").style.width = `${100 * doneEst / S.total}%`;
+  $("#rows").innerHTML = S.variants.map(v => {
+    let w = 100 * v.n / N, cls = v.state === "done" ? "done" : "", meta;
+    if (v.state === "running") {
+      w = 100 * lf.b / v.per; if (lf.est) cls = "est";
+      const lv = rt && rt.live;
+      meta = !lf.est ? `묶음 ${lv.batch}/${lv.batches} · 토큰 ${lv.step}/${lv.cap}` : `${dur(now - (v.start || S.last_batch))} 경과 · 추정 ${Math.round(w)}%`;
+    } else meta = v.state === "done" ? `${hm(v.start)} ~ ${hm(v.end)} · ${dur(v.dur)}` : "대기";
+    const tag = { done: "완료", running: "진행 중", wait: "대기" }[v.state];
+    return `<div class="row"><div class="nm">${v.state === "running" ? "▶ " : ""}${esc(v.label)}<small>${v.n}/${N} 샘플</small></div>` +
+      `<div class="bar"><i class="${cls}" style="width:${Math.min(w, 100)}%"></i></div>` +
+      `<div class="meta">${meta}<span class="tag t-${v.state}">${tag}</span></div></div>`;
+  }).join("");
+
+  $("#times").innerHTML = `<tr><th>변형</th><th class="r">시작 (추정)</th><th class="r">완료</th><th class="r">소요</th></tr>` +
+    S.variants.map(v => `<tr><td>${esc(v.label)}</td><td class="r">${hm(v.start)}</td><td class="r">${v.end ? hm(v.end) : v.state === "running" ? `~${hm(now + curLeft * (S.batch_s || 0))} 예상` : "-"}</td><td class="r">${v.dur ? dur(v.dur) : v.state === "running" && v.start ? dur(now - v.start) + " 경과" : "-"}</td></tr>`).join("");
+
+  $("#pushes").innerHTML = S.pushes.slice(0, 6).map(t => `<tr><td>${md(t)}</td><td class="r" style="color:var(--mute)">${ago(now - t)}</td></tr>`).join("");
+
+  if (rt) {
+    $("#rt-cap").textContent = rtFresh ? "Colab heartbeat (30초 간격)" : `마지막 heartbeat ${md(rt.t)} (지금은 연결 정보 없음)`;
+    const h = rt.history || [], W = 400, H = 70;
+    const pts = h.filter(x => x[1] != null).map((x, i, a) => `${(i / Math.max(a.length - 1, 1) * W).toFixed(1)},${(H - x[1] / 100 * H).toFixed(1)}`).join(" ");
+    $("#rt").innerHTML = `<table><tr><td>GPU</td><td class="r">${esc(rt.gpu || "-")}</td></tr>` +
+      `<tr><td>사용률</td><td class="r">${rt.util ?? "-"}%</td></tr>` +
+      `<tr><td>메모리</td><td class="r">${rt.mem_used != null ? (rt.mem_used / 1024).toFixed(1) : "-"} / ${rt.mem_total != null ? (rt.mem_total / 1024).toFixed(1) : "-"} GB</td></tr>` +
+      `<tr><td>세션 시작</td><td class="r">${md(rt.boot || rt.started)}</td></tr></table>` +
+      (pts ? `<div class="k" style="margin-top:10px">GPU 사용률 (최근)</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:70px"><polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : "");
+  }
+}
+
+load();
+setInterval(load, 60000);
+setInterval(render, 1000);
+</script>
+</body>
+</html>
